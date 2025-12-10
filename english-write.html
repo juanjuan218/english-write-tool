@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能默写对比系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <!-- 配置Tailwind自定义样式 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        danger: '#EF4444',
+                        neutral: '#64748B',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .text-shadow {
+                text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            }
+            .transition-height {
+                transition: max-height 0.3s ease-in-out;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <!-- 标题区域 -->
+        <div class="text-center mb-8">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-slate-800 text-shadow mb-2">智能默写对比系统</h1>
+            <p class="text-neutral">输入原文后开始默写，系统自动对比并标红错误字符（忽略空格，区分大小写）</p>
+        </div>
+
+        <!-- 原文输入区域 -->
+        <div id="original-container" class="bg-white rounded-lg shadow-md p-6 mb-6 transition-all duration-300 hover:shadow-lg">
+            <h2 class="text-lg font-semibold text-slate-700 mb-3 flex items-center">
+                <i class="fa fa-file-text-o mr-2 text-primary"></i>原文输入
+            </h2>
+            <textarea 
+                id="original-text" 
+                class="w-full h-40 p-3 border border-slate-200 rounded-md focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all resize-none"
+                placeholder="请在此输入需要默写的原文内容..."></textarea>
+            <button 
+                id="start-memorize" 
+                class="mt-4 bg-primary text-white px-6 py-2 rounded-md hover:bg-primary/90 transition-all focus:ring-2 focus:ring-primary/50 focus:outline-none flex items-center">
+                <i class="fa fa-play-circle mr-2"></i>开始默写
+            </button>
+        </div>
+
+        <!-- 默写区域 -->
+        <div id="memorize-container" class="bg-white rounded-lg shadow-md p-6 mb-6 transition-all duration-300 hover:shadow-lg hidden">
+            <h2 class="text-lg font-semibold text-slate-700 mb-3 flex items-center">
+                <i class="fa fa-pencil-square-o mr-2 text-primary"></i>默写区域
+            </h2>
+            <textarea 
+                id="memorize-text" 
+                class="w-full h-40 p-3 border border-slate-200 rounded-md focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all resize-none"
+                placeholder="请在此输入你的默写内容..."></textarea>
+            <button 
+                id="compare-btn" 
+                class="mt-4 bg-primary text-white px-6 py-2 rounded-md hover:bg-primary/90 transition-all focus:ring-2 focus:ring-primary/50 focus:outline-none flex items-center">
+                <i class="fa fa-check-circle mr-2"></i>对比结果
+            </button>
+        </div>
+
+        <!-- 结果展示区域 -->
+        <div id="result-container" class="bg-white rounded-lg shadow-md p-6 mb-6 transition-all duration-300 hover:shadow-lg hidden">
+            <h2 class="text-lg font-semibold text-slate-700 mb-3 flex items-center">
+                <i class="fa fa-bar-chart mr-2 text-primary"></i>对比结果
+            </h2>
+            <div class="mb-4 flex flex-wrap gap-2">
+                <span id="accuracy" class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm"></span>
+                <span id="error-count" class="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm"></span>
+                <span id="total-length" class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm"></span>
+            </div>
+            <div class="border-t border-slate-200 pt-4 mt-4">
+                <h3 class="text-md font-medium text-slate-700 mb-2">默写结果（错误标红）：</h3>
+                <div id="result-display" class="p-3 bg-slate-50 rounded-md min-h-[100px] whitespace-pre-wrap break-words"></div>
+            </div>
+            <button 
+                id="reset-btn" 
+                class="mt-6 bg-slate-200 text-slate-700 px-6 py-2 rounded-md hover:bg-slate-300 transition-all focus:ring-2 focus:ring-slate-400 focus:outline-none flex items-center">
+                <i class="fa fa-refresh mr-2"></i>重新开始
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 获取DOM元素
+        const originalContainer = document.getElementById('original-container');
+        const memorizeContainer = document.getElementById('memorize-container');
+        const resultContainer = document.getElementById('result-container');
+        const originalText = document.getElementById('original-text');
+        const memorizeText = document.getElementById('memorize-text');
+        const startMemorizeBtn = document.getElementById('start-memorize');
+        const compareBtn = document.getElementById('compare-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const resultDisplay = document.getElementById('result-display');
+        const accuracyEl = document.getElementById('accuracy');
+        const errorCountEl = document.getElementById('error-count');
+        const totalLengthEl = document.getElementById('total-length');
+
+        // 存储原始文本（去空格）
+        let originalTextClean = '';
+
+        // 开始默写按钮点击事件
+        startMemorizeBtn.addEventListener('click', () => {
+            const text = originalText.value.trim();
+            if (!text) {
+                alert('请先输入原文内容！');
+                return;
+            }
+            
+            // 保存去空格的原文
+            originalTextClean = text.replace(/\s+/g, '');
+            
+            // 隐藏原文区域，显示默写区域
+            originalContainer.classList.add('opacity-0', 'h-0', 'overflow-hidden');
+            setTimeout(() => {
+                originalContainer.classList.add('hidden');
+                memorizeContainer.classList.remove('hidden');
+                setTimeout(() => {
+                    memorizeContainer.classList.add('opacity-100');
+                    memorizeText.focus();
+                }, 50);
+            }, 300);
+        });
+
+        // 对比按钮点击事件
+        compareBtn.addEventListener('click', () => {
+            const memorizeValue = memorizeText.value;
+            if (!memorizeValue.trim()) {
+                alert('请先输入默写内容！');
+                return;
+            }
+            
+            // 处理默写内容（去空格）
+            const memorizeClean = memorizeValue.replace(/\s+/g, '');
+            
+            // 对比并生成带标记的HTML
+            const { resultHtml, errorCount, totalChars } = compareTexts(originalTextClean, memorizeClean);
+            
+            // 计算准确率
+            const accuracy = totalChars > 0 
+                ? Math.max(0, ((totalChars - errorCount) / totalChars) * 100).toFixed(2) 
+                : 0;
+            
+            // 更新统计信息
+            accuracyEl.textContent = `准确率：${accuracy}%`;
+            errorCountEl.textContent = `错误字符：${errorCount}个`;
+            totalLengthEl.textContent = `总字符数：${totalChars}个`;
+            
+            // 显示结果
+            resultDisplay.innerHTML = resultHtml;
+            memorizeContainer.classList.add('opacity-0');
+            setTimeout(() => {
+                memorizeContainer.classList.add('hidden');
+                resultContainer.classList.remove('hidden');
+                setTimeout(() => {
+                    resultContainer.classList.add('opacity-100');
+                }, 50);
+            }, 300);
+        });
+
+        // 重置按钮点击事件
+        resetBtn.addEventListener('click', () => {
+            // 重置所有输入和状态
+            originalText.value = '';
+            memorizeText.value = '';
+            originalTextClean = '';
+            
+            // 隐藏结果区域，显示原文区域
+            resultContainer.classList.add('opacity-0');
+            setTimeout(() => {
+                resultContainer.classList.add('hidden');
+                originalContainer.classList.remove('hidden', 'opacity-0', 'h-0', 'overflow-hidden');
+                setTimeout(() => {
+                    originalContainer.classList.add('opacity-100');
+                    originalText.focus();
+                }, 50);
+            }, 300);
+        });
+
+        /**
+         * 对比两个文本，生成带错误标记的HTML
+         * @param {string} original - 原始文本（去空格）
+         * @param {string} memorize - 默写文本（去空格）
+         * @returns {object} 包含对比结果的对象
+         */
+        function compareTexts(original, memorize) {
+            let resultHtml = '';
+            let errorCount = 0;
+            const totalChars = original.length;
+            
+            // 遍历每个字符进行对比
+            for (let i = 0; i < Math.max(original.length, memorize.length); i++) {
+                const originalChar = original[i] || '';
+                const memorizeChar = memorize[i] || '';
+                
+                // 字符不匹配（包括大小写）或超出长度范围
+                if (originalChar !== memorizeChar || (i >= original.length && memorizeChar)) {
+                    // 标红错误字符
+                    resultHtml += `<span class="text-danger font-bold bg-red-100 px-0.5 rounded">${memorizeChar || '※'}</span>`;
+                    if (i < original.length) errorCount++; // 只统计原文范围内的错误
+                } else {
+                    // 正确字符正常显示
+                    resultHtml += memorizeChar;
+                }
+            }
+            
+            return {
+                resultHtml: resultHtml || '<span class="text-neutral italic">无内容</span>',
+                errorCount,
+                totalChars
+            };
+        }
+
+        // 键盘快捷键支持
+        document.addEventListener('keydown', (e) => {
+            // Ctrl/Cmd + Enter 提交
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                if (!originalContainer.classList.contains('hidden')) {
+                    startMemorizeBtn.click();
+                } else if (!memorizeContainer.classList.contains('hidden')) {
+                    compareBtn.click();
+                }
+                e.preventDefault();
+            }
+            
+            // ESC 重置
+            if (e.key === 'Escape' && !resultContainer.classList.contains('hidden')) {
+                resetBtn.click();
+                e.preventDefault();
+            }
+        });
+
+        // 响应式调整文本框高度
+        function adjustTextareaHeight(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = (textarea.scrollHeight > 160 ? 160 : textarea.scrollHeight) + 'px';
+        }
+
+        // 监听文本框输入，自动调整高度
+        originalText.addEventListener('input', () => adjustTextareaHeight(originalText));
+        memorizeText.addEventListener('input', () => adjustTextareaHeight(memorizeText));
+
+        // 初始化
+        window.addEventListener('load', () => {
+            originalText.focus();
+            // 初始化文本框高度
+            adjustTextareaHeight(originalText);
+            adjustTextareaHeight(memorizeText);
+        });
+    </script>
+</body>
+</html>
